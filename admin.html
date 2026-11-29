@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <title>Jesus Reigns 2026 Admin</title>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Outfit:wght@400;600;700&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <style>
 :root{--navy:#061833;--gold:#e7b52c;--gold2:#c8921a;--bg:#faf3e6;--card:#fff;--ink:#0d1b33;--muted:#5b6478;--line:#e2e5ec;--err:#c0392b}
 *{box-sizing:border-box;min-width:0}
@@ -42,8 +42,15 @@ td.w{white-space:normal;min-width:220px}
 .tabs{display:flex;gap:6px}
 .tab{border:1.5px solid #d5d9e2;background:#fff;border-radius:10px;min-height:46px;padding:0 14px;font:600 15px Outfit,sans-serif;cursor:pointer}
 .tab[aria-pressed=true]{background:var(--navy);color:#fff;border-color:var(--navy)}
-tr.g td{background:#fbf3dc;font-weight:700;border-top:2px solid var(--gold)}
-tr.e td:first-child{padding-left:32px;color:#33405a}
+tr.sec td{background:var(--navy);color:var(--gold);font:700 14px Outfit,sans-serif;letter-spacing:.06em;text-transform:uppercase;padding:12px 14px;border:0}
+tr.sec td span{color:#c9d2e6;font-weight:600;text-transform:none;letter-spacing:0;margin-left:12px}
+tr.sp td{border:0;padding:10px;background:#fff}
+tr.g td{background:#fbeec4;font-weight:700;border-top:2px solid var(--gold)}
+tr.e td{background:#fffaee}
+tr.g td:first-child,tr.e td:first-child{box-shadow:inset 5px 0 0 var(--gold)}
+tr.e td:first-child{padding-left:36px;color:#33405a}
+tr.t td{background:#f6e2a4;font-weight:700;color:var(--navy);border-bottom:2px solid var(--gold)}
+tr.t td:first-child{box-shadow:inset 5px 0 0 var(--gold);padding-left:36px}
 .pill{display:inline-block;margin-left:8px;padding:1px 9px;border-radius:99px;background:var(--navy);color:#fff;font-size:12px;font-weight:600;vertical-align:2px}
 </style>
 </head>
@@ -142,27 +149,53 @@ tr.e td:first-child{padding-left:32px;color:#33405a}
       });
     } else {
       head(["Church", "Delegates", "Pastor", "Location", "Reference No.", "Timestamp", "Notes"]);
-      gs.forEach(g => {
+      const pick = r => [r[col("Pastor")], r[col("Location")], r[col("Reference No.")], r[col("Timestamp")], r[col("Notes")]];
+      const multi = gs.filter(g => g.items.length > 1), single = gs.filter(g => g.items.length === 1);
+      const sum = list => list.reduce((s, g) => s + g.total, 0);
+      const section = (title, sub) => {
+        const tr = document.createElement("tr"); tr.className = "sec";
+        const c = cell(tr, title); c.colSpan = 7;
+        const s = document.createElement("span"); s.textContent = sub; c.append(s);
+        return tr;
+      };
+
+      // Section 1: churches that registered more than once — each group is one highlighted block
+      const part1 = [];
+      multi.forEach(g => {
         const items = g.items.filter(match);
         if (!items.length && !g.name.toLowerCase().includes(q)) return;
         const show = items.length ? items : g.items;
-        const pick = r => [r[col("Pastor")], r[col("Location")], r[col("Reference No.")], r[col("Timestamp")], r[col("Notes")]];
-        if (g.items.length === 1) {
-          const tr = document.createElement("tr"), r = g.items[0];
-          cell(tr, g.name); cell(tr, r[D], "n"); pick(r).forEach((v, i) => cell(tr, v, i === 4 ? "w" : ""));
-          tb.append(tr); return;
-        }
         const gr = document.createElement("tr"); gr.className = "g";
         const c = cell(gr, "GROUP " + g.name); const p = document.createElement("span"); p.className = "pill"; p.textContent = g.items.length + " entries"; c.append(p);
         cell(gr, g.total, "n"); for (let i = 0; i < 5; i++) cell(gr, "");
-        tb.append(gr);
+        part1.push(gr);
         g.items.forEach((r, i) => {
           if (!show.includes(r)) return;
           const tr = document.createElement("tr"); tr.className = "e";
           cell(tr, g.name + " " + (i + 1)); cell(tr, r[D], "n"); pick(r).forEach((v, j) => cell(tr, v, j === 4 ? "w" : ""));
-          tb.append(tr);
+          part1.push(tr);
         });
+        const tt = document.createElement("tr"); tt.className = "t";
+        cell(tt, "TOTAL — " + g.name); cell(tt, g.total, "n");
+        cell(tt, g.items.length + " entries"); for (let i = 0; i < 4; i++) cell(tt, "");
+        part1.push(tt);
       });
+      if (part1.length) tb.append(section("Grouped churches — registered more than once",
+        `${multi.length} churches · ${multi.reduce((s, g) => s + g.items.length, 0)} entries · ${sum(multi).toLocaleString()} delegates`), ...part1);
+
+      // Section 2: churches with a single registration
+      const part2 = [];
+      single.forEach(g => {
+        const r = g.items[0];
+        if (!match(r) && !g.name.toLowerCase().includes(q)) return;
+        const tr = document.createElement("tr");
+        cell(tr, g.name); cell(tr, r[D], "n"); pick(r).forEach((v, i) => cell(tr, v, i === 4 ? "w" : ""));
+        part2.push(tr);
+      });
+      if (part2.length) {
+        if (part1.length) { const sp = document.createElement("tr"); sp.className = "sp"; cell(sp, "").colSpan = 7; tb.append(sp); }
+        tb.append(section("No group — registered once", `${single.length} churches · ${sum(single).toLocaleString()} delegates`), ...part2);
+      }
     }
     if (!tb.children.length) {
       const tr = document.createElement("tr"); const c = cell(tr, rows.length ? "No matches." : "No registrations yet.", "empty");
@@ -191,58 +224,186 @@ tr.e td:first-child{padding-left:32px;color:#33405a}
     $("refresh").textContent = t;
   });
 
-  /* ---------- Excel export: 3 sheets ---------- */
-  function exportXlsx() {
-    const D = col("Delegates"), gs = groups();
-    const grand = rows.reduce((s, r) => s + (Number(r[D]) || 0), 0);
-    const wb = XLSX.utils.book_new();
+  /* ---------- Excel export: 3 styled sheets (ExcelJS) ---------- */
+  const X = {
+    navy: "FF061833", gold: "FFE7B52C", cream: "FFFBF1D6", zebra: "FFF8F6F1", input: "FFFFF8DC",
+    line: "FFE2DCCB", muted: "FF5B6478", white: "FFFFFFFF", font: "Calibri"
+  };
+  const fill = argb => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
+  const thin = argb => ({ style: "thin", color: { argb } });
 
-    // 1) By Church — duplicates grouped (collapsible in Excel), subtotal per group
-    const H1 = ["Church", "Delegates", "Entries", "Pastor", "Location", "Reference No.", "Timestamp", "Notes"];
-    const a = [H1], levels = [{}];
-    gs.forEach(g => {
+  /* Title band (rows 1–2) + header row 3, frozen, print-ready */
+  function newSheet(wb, name, cols, title, subtitle, tab) {
+    const ws = wb.addWorksheet(name, {
+      properties: { tabColor: { argb: tab }, outlineProperties: { summaryBelow: false, summaryRight: false } },
+      views: [{ state: "frozen", ySplit: 3, showGridLines: false }],
+      pageSetup: { orientation: "landscape", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0,
+                   printTitlesRow: "3:3", margins: { left: .4, right: .4, top: .5, bottom: .5, header: .3, footer: .3 } },
+      headerFooter: { oddFooter: "&L" + title + "&RPage &P of &N" }
+    });
+    ws.columns = cols.map(c => ({ width: c.w }));
+    const n = cols.length;
+    ws.mergeCells(1, 1, 1, n); ws.mergeCells(2, 1, 2, n);
+    const t = ws.getCell(1, 1), s = ws.getCell(2, 1);
+    t.value = title; t.font = { name: X.font, size: 18, bold: true, color: { argb: X.gold } };
+    s.value = subtitle; s.font = { name: X.font, size: 10, italic: true, color: { argb: X.white } };
+    [t, s].forEach(c => { c.fill = fill(X.navy); c.alignment = { vertical: "middle", indent: 1 }; });
+    ws.getRow(1).height = 34; ws.getRow(2).height = 20;
+    const h = ws.getRow(3);
+    h.values = cols.map(c => c.h); h.height = 24;
+    h.eachCell(c => {
+      c.font = { name: X.font, size: 11, bold: true, color: { argb: X.navy } };
+      c.fill = fill(X.gold);
+      c.alignment = { vertical: "middle", horizontal: c.col > 1 && cols[c.col - 1].num ? "center" : "left", indent: 1, wrapText: true };
+      c.border = { bottom: { style: "medium", color: { argb: X.navy } } };
+    });
+    return ws;
+  }
+
+  /* Common body-row styling */
+  function styleRow(ws, row, cols, { bg, bold, color, indent, topLine } = {}) {
+    row.height = 20;
+    for (let i = 1; i <= cols.length; i++) {
+      const c = row.getCell(i), num = cols[i - 1].num;
+      c.font = { name: X.font, size: 11, bold: !!bold, color: { argb: color || "FF0D1B33" } };
+      if (bg) c.fill = fill(bg);
+      c.alignment = { vertical: "middle", horizontal: num ? "center" : "left", indent: i === 1 ? (indent || 1) : num ? 0 : 1, wrapText: !!cols[i - 1].wrap };
+      if (num) c.numFmt = cols[i - 1].fmt || "#,##0";
+      c.border = { bottom: thin(X.line), ...(topLine ? { top: { style: "thin", color: { argb: X.gold } } } : {}) };
+    }
+  }
+
+  function totalRow(ws, row, cols) {
+    row.height = 24;
+    for (let i = 1; i <= cols.length; i++) {
+      const c = row.getCell(i);
+      c.fill = fill(X.navy);
+      c.font = { name: X.font, size: 12, bold: true, color: { argb: i === 1 ? X.gold : X.white } };
+      c.alignment = { vertical: "middle", horizontal: cols[i - 1].num ? "center" : "left", indent: cols[i - 1].num ? 0 : 1 };
+      if (cols[i - 1].num) c.numFmt = cols[i - 1].fmt || "#,##0";
+    }
+  }
+
+  async function exportXlsx() {
+    const btn = $("xlsx"), label = btn.textContent;
+    btn.textContent = "Preparing…"; btn.disabled = true;
+    try {
+      const D = col("Delegates"), gs = groups();
+      const grand = rows.reduce((s, r) => s + (Number(r[D]) || 0), 0);
+      const d = new Date(), pad = v => String(v).padStart(2, "0");
+      const stamp = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+      const when = d.toLocaleString("en-PH", { dateStyle: "long", timeStyle: "short" });
+      const summary = `Generated ${when}  ·  ${gs.length} churches  ·  ${rows.length} registrations  ·  ${grand.toLocaleString()} delegates`;
+      const TITLE = "JESUS REIGNS " + YEAR + "  —  Delegate Registrations";
+
+      const wb = new ExcelJS.Workbook();
+      wb.creator = "Jesus Reigns " + YEAR; wb.created = d;
+
+      // 1) By Church — duplicates grouped (collapsible [+]/[−]), subtotal per group
+      const C1 = [{ h: "Church", w: 46 }, { h: "Delegates", w: 12, num: 1 }, { h: "Entries", w: 10, num: 1 },
+                  { h: "Pastor", w: 30 }, { h: "Location", w: 34, wrap: 1 }, { h: "Reference No.", w: 15 },
+                  { h: "Timestamp", w: 18 }, { h: "Notes", w: 44, wrap: 1 }];
+      const ws1 = newSheet(wb, "By Church", C1, TITLE, summary, X.navy);
       const info = r => [r[col("Pastor")], r[col("Location")], r[col("Reference No.")], r[col("Timestamp")], r[col("Notes")]];
-      if (g.items.length === 1) { const r = g.items[0]; a.push([g.name, Number(r[D]) || 0, 1, ...info(r)]); levels.push({}); return; }
-      const top = a.length + 1; // excel row of group header
-      a.push(["GROUP " + g.name, { f: `SUM(B${top + 1}:B${top + g.items.length})`, v: g.total }, g.items.length, "", "", "", "", ""]); levels.push({});
-      g.items.forEach((r, i) => { a.push([g.name + " " + (i + 1), Number(r[D]) || 0, "", ...info(r)]); levels.push({ level: 1 }); });
-    });
-    a.push([]); levels.push({});
-    a.push(["GRAND TOTAL", grand, rows.length + " registrations", gs.length + " churches"]); levels.push({});
-    const ws1 = XLSX.utils.aoa_to_sheet(a);
-    ws1["!rows"] = levels;
-    ws1["!cols"] = [{ wch: 38 }, { wch: 11 }, { wch: 16 }, { wch: 24 }, { wch: 32 }, { wch: 14 }, { wch: 18 }, { wch: 40 }];
-    ws1["!freeze"] = { xSplit: 0, ySplit: 1 };
-    XLSX.utils.book_append_sheet(wb, ws1, "By Church");
+      const multi = gs.filter(g => g.items.length > 1), single = gs.filter(g => g.items.length === 1);
+      const sumOf = list => list.reduce((s, g) => s + g.total, 0);
+      const bar = { style: "thick", color: { argb: X.gold } };
+      const sectionRow = (title, sub) => {
+        const row = ws1.addRow([title + "     " + sub]); const n = row.number;
+        ws1.mergeCells(n, 1, n, C1.length); row.height = 26;
+        const c = row.getCell(1);
+        c.value = { richText: [
+          { text: title.toUpperCase(), font: { name: X.font, size: 12, bold: true, color: { argb: X.gold } } },
+          { text: "     " + sub, font: { name: X.font, size: 10, color: { argb: "FFC9D2E6" } } } ] };
+        c.fill = fill("FF1B2D4F"); c.alignment = { vertical: "middle", indent: 1 };
+      };
 
-    // 2) Year Comparison — fill last year's numbers in column C; formulas do the rest
-    const H2 = ["Church", YEAR + " Delegates", LAST_YEAR + " Delegates (enter)", "Difference", "% Change", "Status"];
-    const b = [H2];
-    gs.forEach((g, i) => {
-      const n = i + 2;
-      b.push([g.name, g.total, null,
-        { f: `IF(C${n}="","",B${n}-C${n})` },
-        { f: `IF(OR(C${n}="",C${n}=0),"",(B${n}-C${n})/C${n})`, z: "0.0%" },
-        { f: `IF(C${n}="","",IF(B${n}>C${n},"Increase",IF(B${n}<C${n},"Decrease","Same")))` }]);
-    });
-    const last = gs.length + 1, t = last + 2;
-    b.push([]);
-    b.push(["TOTAL", { f: `SUM(B2:B${last})`, v: grand }, { f: `SUM(C2:C${last})` }, { f: `B${t}-C${t}` },
-      { f: `IF(C${t}=0,"",(B${t}-C${t})/C${t})`, z: "0.0%" },
-      { f: `IF(C${t}=0,"",IF(B${t}>C${t},"More delegates than ${LAST_YEAR}",IF(B${t}<C${t},"Fewer delegates than ${LAST_YEAR}","Same as ${LAST_YEAR}")))` }]);
-    const ws2 = XLSX.utils.aoa_to_sheet(b);
-    ws2["!cols"] = [{ wch: 38 }, { wch: 16 }, { wch: 22 }, { wch: 12 }, { wch: 11 }, { wch: 28 }];
-    XLSX.utils.book_append_sheet(wb, ws2, "Year Comparison");
+      // Section 1: grouped churches — each group is one highlighted, collapsible block
+      if (multi.length) {
+        sectionRow("Grouped churches — registered more than once",
+          `${multi.length} churches · ${multi.reduce((s, g) => s + g.items.length, 0)} entries · ${sumOf(multi).toLocaleString()} delegates`);
+        multi.forEach(g => {
+          const top = ws1.rowCount + 1, k = g.items.length;
+          const gr = ws1.addRow(["GROUP  " + g.name, { formula: `SUM(B${top + 1}:B${top + k})`, result: g.total }, k]);
+          styleRow(ws1, gr, C1, { bg: "FFFBEEC4", bold: 1, color: X.navy, topLine: 1 });
+          gr.getCell(1).border = { ...gr.getCell(1).border, left: bar };
+          g.items.forEach((r, i) => {
+            const row = ws1.addRow([g.name + " " + (i + 1), Number(r[D]) || 0, null, ...info(r)]);
+            row.outlineLevel = 1;
+            styleRow(ws1, row, C1, { bg: "FFFFFAEE", color: "FF33405A", indent: 3 });
+            row.getCell(1).border = { ...row.getCell(1).border, left: bar };
+          });
+          const tr = ws1.addRow(["TOTAL  —  " + g.name, { formula: `SUM(B${top + 1}:B${top + k})`, result: g.total }, k]);
+          tr.outlineLevel = 1;
+          styleRow(ws1, tr, C1, { bg: "FFF6E2A4", bold: 1, color: X.navy, indent: 3 });
+          for (let j = 1; j <= C1.length; j++) tr.getCell(j).border = { bottom: { style: "medium", color: { argb: X.gold } }, ...(j === 1 ? { left: bar } : {}) };
+        });
+      }
 
-    // 3) All Registrations — raw data, oldest first, with filters
-    const c = [headers, ...rows.slice().reverse()];
-    const ws3 = XLSX.utils.aoa_to_sheet(c);
-    ws3["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: headers.length - 1 } }) };
-    ws3["!cols"] = headers.map(h => ({ wch: h === "Notes" ? 40 : ["Church", "Location"].includes(h) ? 32 : 16 }));
-    XLSX.utils.book_append_sheet(wb, ws3, "All Registrations");
+      // Section 2: churches with a single registration
+      if (single.length) {
+        if (multi.length) ws1.addRow([]);
+        sectionRow("No group — registered once", `${single.length} churches · ${sumOf(single).toLocaleString()} delegates`);
+        single.forEach((g, i) => {
+          const r = g.items[0];
+          styleRow(ws1, ws1.addRow([g.name, Number(r[D]) || 0, 1, ...info(r)]), C1, { bg: i % 2 ? X.zebra : null });
+        });
+      }
+      ws1.addRow([]);
+      totalRow(ws1, ws1.addRow(["GRAND TOTAL", grand, rows.length, gs.length + " churches"]), C1);
 
-    const d = new Date(); const stamp = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
-    XLSX.writeFile(wb, "JesusReigns" + YEAR + "_Delegates_" + stamp + ".xlsx");
+      // 2) Year Comparison — type last year's numbers in the yellow column; formulas do the rest
+      const C2 = [{ h: "Church", w: 46 }, { h: YEAR + " Delegates", w: 16, num: 1 },
+                  { h: LAST_YEAR + " Delegates\n(type here)", w: 18, num: 1 },
+                  { h: "Difference", w: 14, num: 1, fmt: "+#,##0;-#,##0;0" },
+                  { h: "% Change", w: 13, num: 1, fmt: "+0.0%;-0.0%;0.0%" }, { h: "Status", w: 34 }];
+      const ws2 = newSheet(wb, "Year Comparison", C2, "JESUS REIGNS " + YEAR + " vs " + LAST_YEAR,
+        `Type each church's ${LAST_YEAR} delegate count in the yellow column — difference, % change and status calculate automatically.`, X.gold);
+      ws2.getRow(3).height = 34;
+      const first = 4;
+      gs.forEach((g, i) => {
+        const n = first + i;
+        const row = ws2.addRow([g.name, g.total, null,
+          { formula: `IF(C${n}="","",B${n}-C${n})` },
+          { formula: `IF(OR(C${n}="",C${n}=0),"",(B${n}-C${n})/C${n})` },
+          { formula: `IF(C${n}="","",IF(B${n}>C${n},"▲ Increase",IF(B${n}<C${n},"▼ Decrease","● Same")))` }]);
+        styleRow(ws2, row, C2, { bg: i % 2 ? X.zebra : null });
+        const inp = row.getCell(3);
+        inp.fill = fill(X.input);
+        inp.border = { top: thin("FFE7C66A"), bottom: thin("FFE7C66A"), left: thin("FFE7C66A"), right: thin("FFE7C66A") };
+      });
+      const last = first + gs.length - 1;
+      ws2.addRow([]);
+      const t = ws2.rowCount + 1;
+      totalRow(ws2, ws2.addRow(["TOTAL", { formula: `SUM(B${first}:B${last})`, result: grand }, { formula: `SUM(C${first}:C${last})` },
+        { formula: `B${t}-C${t}` }, { formula: `IF(C${t}=0,"",(B${t}-C${t})/C${t})` },
+        { formula: `IF(C${t}=0,"",IF(B${t}>C${t},"▲ More than ${LAST_YEAR}",IF(B${t}<C${t},"▼ Fewer than ${LAST_YEAR}","● Same as ${LAST_YEAR}")))` }]), C2);
+      if (gs.length) {
+        const cf = (txt, fg, bg) => ({ type: "expression", formulae: [`ISNUMBER(SEARCH("${txt}",$F${first}))`],
+          style: { font: { color: { argb: fg }, bold: true }, fill: { type: "pattern", pattern: "solid", bgColor: { argb: bg } } } });
+        ws2.addConditionalFormatting({ ref: `D${first}:F${last}`, rules: [
+          cf("Increase", "FF1E7B34", "FFE6F4EA"), cf("Decrease", "FFB3261E", "FFFCE8E6") ] });
+      }
+
+      // 3) All Registrations — raw data, oldest first, with filters
+      const C3 = headers.map(h => ({ h, w: h === "Notes" ? 44 : h === "Church" ? 40 : h === "Location" ? 34 : h === "Pastor" ? 28 : 18,
+                                     num: h === "Delegates" ? 1 : 0, wrap: h === "Notes" || h === "Location" ? 1 : 0 }));
+      const ws3 = newSheet(wb, "All Registrations", C3, TITLE, summary + "  ·  Use the ▼ filters on the header row to sort or filter.", "FF8A96AD");
+      rows.slice().reverse().forEach((r, i) =>
+        styleRow(ws3, ws3.addRow(r.map((v, j) => j === D ? Number(v) || 0 : v)), C3, { bg: i % 2 ? X.zebra : null }));
+      ws3.autoFilter = { from: { row: 3, column: 1 }, to: { row: 3 + rows.length, column: headers.length } };
+
+      const buf = await wb.xlsx.writeBuffer();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      a.download = "JesusReigns" + YEAR + "_Delegates_" + stamp + ".xlsx";
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    } catch (err) {
+      alert("Export failed: " + (err.message || err));
+    } finally {
+      btn.textContent = label; btn.disabled = false;
+    }
   }
   $("xlsx").addEventListener("click", exportXlsx);
 
