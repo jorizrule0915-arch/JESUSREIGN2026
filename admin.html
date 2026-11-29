@@ -51,6 +51,12 @@ tr.g td:first-child,tr.e td:first-child{box-shadow:inset 5px 0 0 var(--gold)}
 tr.e td:first-child{padding-left:36px;color:#33405a}
 tr.t td{background:#f6e2a4;font-weight:700;color:var(--navy);border-bottom:2px solid var(--gold)}
 tr.t td:first-child{box-shadow:inset 5px 0 0 var(--gold);padding-left:36px}
+.note{display:block;margin-top:4px;padding:3px 9px;max-width:460px;min-width:220px;white-space:normal;font-size:13px;font-weight:400;line-height:1.4;color:#6b4e00;background:#fff4cc;border-left:3px solid var(--gold);border-radius:4px}
+td{background:#fff}
+th:first-child,td:first-child{position:sticky;left:0;z-index:1}
+th:first-child{z-index:2}
+td:first-child::after,th:first-child::after{content:"";position:absolute;top:0;right:-6px;bottom:0;width:6px;background:linear-gradient(90deg,rgba(6,24,51,.08),transparent);pointer-events:none}
+tr.sec td::after,tr.sp td::after{display:none}
 .pill{display:inline-block;margin-left:8px;padding:1px 9px;border-radius:99px;background:var(--navy);color:#fff;font-size:12px;font-weight:600;vertical-align:2px}
 </style>
 </head>
@@ -140,21 +146,29 @@ tr.t td:first-child{box-shadow:inset 5px 0 0 var(--gold);padding-left:36px}
     const tb = $("tb"); tb.textContent = "";
     const match = r => !q || r.join(" ").toLowerCase().includes(q);
 
+    /* Notes are shown right under the church name, so there's no side-scrolling to match them up */
+    const COLS = ["Church", "Delegates", "Pastor", "Location", "Reference No.", "Timestamp"];
+    const pick = r => [r[col("Pastor")], r[col("Location")], r[col("Reference No.")], r[col("Timestamp")]];
+    const churchCell = (tr, name, note) => {
+      const c = cell(tr, name);
+      if (String(note || "").trim()) { const s = document.createElement("span"); s.className = "note"; s.textContent = "📝 " + note; c.append(s); }
+      return c;
+    };
+
     if (view === "all") {
-      head(headers);
+      head(COLS);
       rows.filter(match).forEach(r => {
         const tr = document.createElement("tr");
-        r.forEach((v, i) => cell(tr, v, i === D ? "n" : headers[i] === "Notes" ? "w" : ""));
+        churchCell(tr, r[col("Church")], r[col("Notes")]); cell(tr, r[D], "n"); pick(r).forEach(v => cell(tr, v));
         tb.append(tr);
       });
     } else {
-      head(["Church", "Delegates", "Pastor", "Location", "Reference No.", "Timestamp", "Notes"]);
-      const pick = r => [r[col("Pastor")], r[col("Location")], r[col("Reference No.")], r[col("Timestamp")], r[col("Notes")]];
+      head(COLS);
       const multi = gs.filter(g => g.items.length > 1), single = gs.filter(g => g.items.length === 1);
       const sum = list => list.reduce((s, g) => s + g.total, 0);
       const section = (title, sub) => {
         const tr = document.createElement("tr"); tr.className = "sec";
-        const c = cell(tr, title); c.colSpan = 7;
+        const c = cell(tr, title); c.colSpan = 6;
         const s = document.createElement("span"); s.textContent = sub; c.append(s);
         return tr;
       };
@@ -167,17 +181,17 @@ tr.t td:first-child{box-shadow:inset 5px 0 0 var(--gold);padding-left:36px}
         const show = items.length ? items : g.items;
         const gr = document.createElement("tr"); gr.className = "g";
         const c = cell(gr, "GROUP " + g.name); const p = document.createElement("span"); p.className = "pill"; p.textContent = g.items.length + " entries"; c.append(p);
-        cell(gr, g.total, "n"); for (let i = 0; i < 5; i++) cell(gr, "");
+        cell(gr, g.total, "n"); for (let i = 0; i < 4; i++) cell(gr, "");
         part1.push(gr);
         g.items.forEach((r, i) => {
           if (!show.includes(r)) return;
           const tr = document.createElement("tr"); tr.className = "e";
-          cell(tr, g.name + " " + (i + 1)); cell(tr, r[D], "n"); pick(r).forEach((v, j) => cell(tr, v, j === 4 ? "w" : ""));
+          churchCell(tr, g.name + " " + (i + 1), r[col("Notes")]); cell(tr, r[D], "n"); pick(r).forEach(v => cell(tr, v));
           part1.push(tr);
         });
         const tt = document.createElement("tr"); tt.className = "t";
         cell(tt, "TOTAL — " + g.name); cell(tt, g.total, "n");
-        cell(tt, g.items.length + " entries"); for (let i = 0; i < 4; i++) cell(tt, "");
+        cell(tt, g.items.length + " entries"); for (let i = 0; i < 3; i++) cell(tt, "");
         part1.push(tt);
       });
       if (part1.length) tb.append(section("Grouped churches — registered more than once",
@@ -189,17 +203,17 @@ tr.t td:first-child{box-shadow:inset 5px 0 0 var(--gold);padding-left:36px}
         const r = g.items[0];
         if (!match(r) && !g.name.toLowerCase().includes(q)) return;
         const tr = document.createElement("tr");
-        cell(tr, g.name); cell(tr, r[D], "n"); pick(r).forEach((v, i) => cell(tr, v, i === 4 ? "w" : ""));
+        churchCell(tr, g.name, r[col("Notes")]); cell(tr, r[D], "n"); pick(r).forEach(v => cell(tr, v));
         part2.push(tr);
       });
       if (part2.length) {
-        if (part1.length) { const sp = document.createElement("tr"); sp.className = "sp"; cell(sp, "").colSpan = 7; tb.append(sp); }
+        if (part1.length) { const sp = document.createElement("tr"); sp.className = "sp"; cell(sp, "").colSpan = 6; tb.append(sp); }
         tb.append(section("No group — registered once", `${single.length} churches · ${sum(single).toLocaleString()} delegates`), ...part2);
       }
     }
     if (!tb.children.length) {
       const tr = document.createElement("tr"); const c = cell(tr, rows.length ? "No matches." : "No registrations yet.", "empty");
-      c.colSpan = 7; tb.append(tr);
+      c.colSpan = 6; tb.append(tr);
     }
   }
 
@@ -233,10 +247,11 @@ tr.t td:first-child{box-shadow:inset 5px 0 0 var(--gold);padding-left:36px}
   const thin = argb => ({ style: "thin", color: { argb } });
 
   /* Title band (rows 1–2) + header row 3, frozen, print-ready */
-  function newSheet(wb, name, cols, title, subtitle, tab) {
+  function newSheet(wb, name, cols, title, subtitle, tab, xSplit = 1) {
     const ws = wb.addWorksheet(name, {
-      properties: { tabColor: { argb: tab }, outlineProperties: { summaryBelow: false, summaryRight: false } },
-      views: [{ state: "frozen", ySplit: 3, showGridLines: false }],
+      // NB: no outlineProperties here — ExcelJS then writes <sheetPr> children in an order Excel rejects as corrupt.
+      properties: { tabColor: { argb: tab } },
+      views: [{ state: "frozen", xSplit, ySplit: 3, showGridLines: false }],
       pageSetup: { orientation: "landscape", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0,
                    printTitlesRow: "3:3", margins: { left: .4, right: .4, top: .5, bottom: .5, header: .3, footer: .3 } },
       headerFooter: { oddFooter: "&L" + title + "&RPage &P of &N" }
@@ -300,11 +315,19 @@ tr.t td:first-child{box-shadow:inset 5px 0 0 var(--gold);padding-left:36px}
       wb.creator = "Jesus Reigns " + YEAR; wb.created = d;
 
       // 1) By Church — duplicates grouped (collapsible [+]/[−]), subtotal per group
-      const C1 = [{ h: "Church", w: 46 }, { h: "Delegates", w: 12, num: 1 }, { h: "Entries", w: 10, num: 1 },
+      const C1 = [{ h: "Church  (📝 = notes)", w: 52, wrap: 1 }, { h: "Delegates", w: 12, num: 1 }, { h: "Entries", w: 10, num: 1 },
                   { h: "Pastor", w: 30 }, { h: "Location", w: 34, wrap: 1 }, { h: "Reference No.", w: 15 },
-                  { h: "Timestamp", w: 18 }, { h: "Notes", w: 44, wrap: 1 }];
-      const ws1 = newSheet(wb, "By Church", C1, TITLE, summary, X.navy);
-      const info = r => [r[col("Pastor")], r[col("Location")], r[col("Reference No.")], r[col("Timestamp")], r[col("Notes")]];
+                  { h: "Timestamp", w: 18 }];
+      const ws1 = newSheet(wb, "By Church", C1, TITLE, summary + "  ·  Click [−] beside a group's TOTAL row to collapse it.", X.navy);
+      const info = r => [r[col("Pastor")], r[col("Location")], r[col("Reference No.")], r[col("Timestamp")]];
+      /* Notes go right under the church name (same cell), like on the admin page */
+      const addNote = (row, note) => {
+        note = String(note == null ? "" : note).trim(); if (!note) return;
+        const c = row.getCell(1);
+        c.value = { richText: [{ text: String(c.value), font: { ...c.font } },
+          { text: "\n📝 " + note, font: { name: X.font, size: 9, italic: true, color: { argb: "FF8A6500" } } }] };
+        row.height = 20 + 13 * Math.ceil((note.length + 3) / 70);
+      };
       const multi = gs.filter(g => g.items.length > 1), single = gs.filter(g => g.items.length === 1);
       const sumOf = list => list.reduce((s, g) => s + g.total, 0);
       const bar = { style: "thick", color: { argb: X.gold } };
@@ -325,16 +348,17 @@ tr.t td:first-child{box-shadow:inset 5px 0 0 var(--gold);padding-left:36px}
         multi.forEach(g => {
           const top = ws1.rowCount + 1, k = g.items.length;
           const gr = ws1.addRow(["GROUP  " + g.name, { formula: `SUM(B${top + 1}:B${top + k})`, result: g.total }, k]);
+          gr.outlineLevel = 1; // header + entries collapse into the TOTAL row below
           styleRow(ws1, gr, C1, { bg: "FFFBEEC4", bold: 1, color: X.navy, topLine: 1 });
           gr.getCell(1).border = { ...gr.getCell(1).border, left: bar };
           g.items.forEach((r, i) => {
             const row = ws1.addRow([g.name + " " + (i + 1), Number(r[D]) || 0, null, ...info(r)]);
             row.outlineLevel = 1;
             styleRow(ws1, row, C1, { bg: "FFFFFAEE", color: "FF33405A", indent: 3 });
+            addNote(row, r[col("Notes")]);
             row.getCell(1).border = { ...row.getCell(1).border, left: bar };
           });
           const tr = ws1.addRow(["TOTAL  —  " + g.name, { formula: `SUM(B${top + 1}:B${top + k})`, result: g.total }, k]);
-          tr.outlineLevel = 1;
           styleRow(ws1, tr, C1, { bg: "FFF6E2A4", bold: 1, color: X.navy, indent: 3 });
           for (let j = 1; j <= C1.length; j++) tr.getCell(j).border = { bottom: { style: "medium", color: { argb: X.gold } }, ...(j === 1 ? { left: bar } : {}) };
         });
@@ -346,7 +370,9 @@ tr.t td:first-child{box-shadow:inset 5px 0 0 var(--gold);padding-left:36px}
         sectionRow("No group — registered once", `${single.length} churches · ${sumOf(single).toLocaleString()} delegates`);
         single.forEach((g, i) => {
           const r = g.items[0];
-          styleRow(ws1, ws1.addRow([g.name, Number(r[D]) || 0, 1, ...info(r)]), C1, { bg: i % 2 ? X.zebra : null });
+          const row = ws1.addRow([g.name, Number(r[D]) || 0, 1, ...info(r)]);
+          styleRow(ws1, row, C1, { bg: i % 2 ? X.zebra : null });
+          addNote(row, r[col("Notes")]);
         });
       }
       ws1.addRow([]);
@@ -386,11 +412,18 @@ tr.t td:first-child{box-shadow:inset 5px 0 0 var(--gold);padding-left:36px}
       }
 
       // 3) All Registrations — raw data, oldest first, with filters
-      const C3 = headers.map(h => ({ h, w: h === "Notes" ? 44 : h === "Church" ? 40 : h === "Location" ? 34 : h === "Pastor" ? 28 : 18,
-                                     num: h === "Delegates" ? 1 : 0, wrap: h === "Notes" || h === "Location" ? 1 : 0 }));
+      //    Church first and Notes right beside it, so notes are readable without scrolling
+      const front = ["Church", "Notes"].map(col).filter(i => i >= 0);
+      const order = [...front, ...headers.map((_, i) => i).filter(i => !front.includes(i))];
+      const C3 = order.map(i => headers[i]).map(h => ({ h, w: h === "Notes" ? 44 : h === "Church" ? 40 : h === "Location" ? 34 : h === "Pastor" ? 28 : 18,
+                                     num: h === "Delegates" ? 1 : 0, wrap: h === "Notes" || h === "Location" || h === "Church" ? 1 : 0 }));
       const ws3 = newSheet(wb, "All Registrations", C3, TITLE, summary + "  ·  Use the ▼ filters on the header row to sort or filter.", "FF8A96AD");
-      rows.slice().reverse().forEach((r, i) =>
-        styleRow(ws3, ws3.addRow(r.map((v, j) => j === D ? Number(v) || 0 : v)), C3, { bg: i % 2 ? X.zebra : null }));
+      rows.slice().reverse().forEach((r, i) => {
+        const row = ws3.addRow(order.map(j => j === D ? Number(r[j]) || 0 : r[j]));
+        styleRow(ws3, row, C3, { bg: i % 2 ? X.zebra : null });
+        const note = String(r[col("Notes")] || "");
+        if (note.length > 50) row.height = 20 + 15 * Math.ceil(note.length / 50 - 1);
+      });
       ws3.autoFilter = { from: { row: 3, column: 1 }, to: { row: 3 + rows.length, column: headers.length } };
 
       const buf = await wb.xlsx.writeBuffer();
